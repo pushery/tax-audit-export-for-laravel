@@ -10,10 +10,11 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  * A table as a CSV file in the format of {@see CsvFormat}: a header line, then a record for every row.
  *
  * A number stands without quotes, with a point before its decimals and without grouping. A text stands
- * between double quotes, a quote in it doubled. A text with a line break, a line feed or a carriage return,
- * is refused, because an import that follows the `index.xml` reads a line feed as the end of a record
- * wherever it stands, and a text changed to fit would no longer be the value of the original: the
- * application decides what such a text becomes. Apart from that
+ * between double quotes, a quote in it doubled. A carriage return or a line feed alone stands in a text as
+ * given, as the order data of a till carries a carriage return between its positions. A carriage return
+ * followed by a line feed is refused, because an import that follows the `index.xml` reads that pair as
+ * the end of a record wherever it stands, and a text changed to fit would no longer be the value of the
+ * original: the application decides what such a text becomes. Apart from that
  * a text stands as given, its first character included, so the value in the file is the value of the
  * original. A text may therefore begin with `=`, `+`, `-`, `@` or a tab, which a spreadsheet takes for the
  * start of a formula: the files are read through an import that follows the `index.xml` and takes such a
@@ -90,7 +91,7 @@ final class Csv
             return number_format($value, $column->accuracy, CsvFormat::DECIMAL_SYMBOL, '');
         }
 
-        // \z rather than $, which also matches before a final line feed, and a line feed ends the record.
+        // \z rather than $, which also matches before a final line feed, and a number holds its digits alone.
         if (preg_match('/^-?\d+(\.\d+)?\z/', $value) !== 1) {
             throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), sprintf('"%s" is no number written with a point and without grouping', $value));
         }
@@ -112,8 +113,8 @@ final class Csv
 
         // The value itself stays out of both messages: a text may carry personal data, and the message
         // may end up in a log.
-        if (strpbrk($text, "\r\n") !== false) {
-            throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), 'the text holds a line break, which an import reads as the end of a record');
+        if (str_contains($text, CsvFormat::LINE_END)) {
+            throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), 'the text holds a carriage return and a line feed, which an import reads as the end of a record');
         }
 
         $length = mb_strlen($text);

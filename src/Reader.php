@@ -17,8 +17,11 @@ use Pushery\TaxAuditExport\Exceptions\UnreadableExport;
  * the text encapsulator, the record delimiter, the first record and the encoding of each file. So a test
  * that reads an export back proves what the description says of them.
  *
- * Records are split at a line feed, a carriage return before it dropped, so a description that states
- * another record delimiter is refused. A value comes back as the text the file holds, so the decimal and
+ * Records are split at the record delimiter the description states, a carriage return and a line feed or a
+ * line feed alone, and nowhere else: a carriage return or a line feed alone inside a record stays in it, as
+ * it does for an import that splits a file at its record delimiter before it reads a text encapsulator.
+ * Under a line feed, a carriage return before it is dropped. A description that states another record
+ * delimiter is refused. A value comes back as the text the file holds, so the decimal and
  * the grouping symbol are not read, and neither is `SkipNumBytes`. A table of fixed length names none of
  * the columns the reader takes and is refused.
  */
@@ -30,11 +33,11 @@ final readonly class Reader
     /** The encodings the reader decodes: `UTF8` as it stands, `ANSI` from Windows-1252. */
     private const array DECODED = ['UTF8', 'ANSI'];
 
-    /** The record delimiters the reader splits at: a line feed, with a carriage return before it or without. */
+    /** The record delimiters the reader splits at: a line feed alone, or a carriage return and a line feed. */
     private const array RECORD_DELIMITERS = ["\n", "\r\n"];
 
     /**
-     * @param  array<string, array{table: Table, delimiter: string, enclosure: string, from: int, encoding: string}>  $tables
+     * @param  array<string, array{table: Table, delimiter: string, enclosure: string, recordDelimiter: string, from: int, encoding: string}>  $tables
      * @param  positive-int  $maxRecordBytes
      */
     private function __construct(
@@ -156,13 +159,14 @@ final readonly class Reader
         $line = 0;
 
         try {
-            // A record is read up to its line feed, which is not kept, and at most two bytes past the limit:
-            // one for a carriage return before the line feed, and one only a longer record reaches. Where
-            // fgets() with a length would hold the whole limit for every record, stream_get_line() holds
-            // what it found, so a short record costs its own length under any limit.
-            while (($read = stream_get_line($handle, $this->maxRecordBytes + 2, "\n")) !== false) {
+            // A record is read up to the record delimiter of its table, which is not kept, and at most two
+            // bytes past the limit, so a longer record is read far enough to be told from one at the limit.
+            // Under a line feed alone, one of the two is for a carriage return before it, which is dropped.
+            // Where fgets() with a length would hold the whole limit for every record, stream_get_line()
+            // holds what it found, so a short record costs its own length under any limit.
+            while (($read = stream_get_line($handle, $this->maxRecordBytes + 2, $entry['recordDelimiter'])) !== false) {
                 $line++;
-                $record = rtrim($read, "\r");
+                $record = $entry['recordDelimiter'] === "\n" ? rtrim($read, "\r") : $read;
 
                 if (strlen($read) > $this->maxRecordBytes + 1 || strlen($record) > $this->maxRecordBytes) {
                     throw UnreadableExport::because($path, sprintf('record %d is longer than %d bytes', $line, $this->maxRecordBytes));
@@ -189,7 +193,7 @@ final readonly class Reader
     }
 
     /**
-     * @return array{table: Table, delimiter: string, enclosure: string, from: int, encoding: string}
+     * @return array{table: Table, delimiter: string, enclosure: string, recordDelimiter: string, from: int, encoding: string}
      */
     private static function table(DOMXPath $xpath, DOMElement $element, string $path): array
     {
@@ -236,8 +240,8 @@ final readonly class Reader
             }
         }
 
-        // rows() splits records at a line feed and drops a carriage return before one. A description that
-        // names no record delimiter states the default of the standard, a carriage return and a line feed.
+        // rows() splits records at this delimiter and nowhere else. A description that names no record
+        // delimiter states the default of the standard, a carriage return and a line feed.
         $recordDelimiter = self::rawOptional($xpath, 'VariableLength/RecordDelimiter', $element) ?? "\r\n";
 
         if (! in_array($recordDelimiter, self::RECORD_DELIMITERS, true)) {
@@ -251,6 +255,7 @@ final readonly class Reader
             'table' => new Table($file, $name === '' ? $file : $name, $description === '' ? $file : $description, $columns, $references, $keyed),
             'delimiter' => $delimiter,
             'enclosure' => $enclosure,
+            'recordDelimiter' => $recordDelimiter,
             'from' => $from === '' ? 1 : max(1, (int) $from),
             'encoding' => self::encoding($xpath, $element),
         ];
