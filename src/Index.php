@@ -60,8 +60,9 @@ final class Index
             self::element($document, 'Media', null, $children),
         ]));
 
-        // The line end goes in as a character reference, the way the reference of the tax authority writes
-        // it: as a plain line feed it would be a text node of nothing but white space, which a reader may drop.
+        // The line end goes in as character references, the way the reference of the tax authority writes
+        // it: as plain characters it would be a text node of nothing but white space, which a reader may
+        // drop, and an XML parser reads a carriage return before a line feed as the line feed alone.
         $lineEnd = implode('', array_map(
             static fn (string $character): string => sprintf('&#x%X;', mb_ord($character)),
             mb_str_split(CsvFormat::LINE_END),

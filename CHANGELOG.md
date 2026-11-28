@@ -4,6 +4,16 @@ All notable changes to `pushery/tax-audit-export-for-laravel` are documented her
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.3.0] - 2026-11-28
+
+### ⚠️ Breaking
+
+- **Every record ends with a carriage return and a line feed, and a carriage return or a line feed alone stays in a text.** A file ended its records with a line feed, and the `index.xml` declared it, while the document type definition names a carriage return and a line feed as its default and the references of the DSFinV-K state them for every table. Files and `index.xml` now follow the definition. A text with a carriage return or a line feed alone is written as given, so the order data of a till, which separates its positions with a carriage return, can go into an export unchanged. Only a carriage return followed by a line feed in a text is refused with an `InvalidDefinition` that names the column, because an import reads that pair as the end of a record.
+
+### 🔧 Changed
+
+- **`Reader` splits records at the record delimiter the description states.** It split every file at a line feed, so a line feed in a text cut its record in two. It now splits at a carriage return and a line feed where the `index.xml` states them, or where it names no record delimiter, and at a line feed where it states one, as an export written by an earlier version does.
+
 ## [0.2.0] - 2026-11-26
 
 ### ⚠️ Breaking
@@ -29,6 +39,7 @@ A release carries only the sections that have an entry, in this order: `### ⚠�
 - **A validator for test suites.** `Testing\IndexValidator` checks an `index.xml` against the definition and returns a message for every place it departs from it.
 - **Settings for the data supplier and the reader.** `ExportSettings` reads the supplier and the limits of the reader from `config/tax-audit-export.php` and starts an export or a reader with them. It reads them once in each request or queued job, so under Octane and in a long-running queue worker a supplier set for one request or job is the one its export names. A supplier name left empty, such as `TAX_AUDIT_EXPORT_SUPPLIER_NAME=` with nothing after it, names the application, the value of `app.name`.
 
-[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pushery/tax-audit-export-for-laravel/releases/tag/v0.1.0
