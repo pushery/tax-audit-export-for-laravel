@@ -4,6 +4,12 @@ All notable changes to `pushery/tax-audit-export-for-laravel` are documented her
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.3.1] - 2026-12-05
+
+### 📚 Documentation
+
+- **The documentation has a page for each topic.** The start page keeps what the package does, what it needs, how it is installed and how an export is written, and links five pages: columns and types, the format of the files with the document type definition, reading an export, testing, and the configuration.
+
 ## [0.3.0] - 2026-11-28
 
 ### ⚠️ Breaking
@@ -39,7 +45,8 @@ A release carries only the sections that have an entry, in this order: `### ⚠�
 - **A validator for test suites.** `Testing\IndexValidator` checks an `index.xml` against the definition and returns a message for every place it departs from it.
 - **Settings for the data supplier and the reader.** `ExportSettings` reads the supplier and the limits of the reader from `config/tax-audit-export.php` and starts an export or a reader with them. It reads them once in each request or queued job, so under Octane and in a long-running queue worker a supplier set for one request or job is the one its export names. A supplier name left empty, such as `TAX_AUDIT_EXPORT_SUPPLIER_NAME=` with nothing after it, names the application, the value of `app.name`.
 
-[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pushery/tax-audit-export-for-laravel/releases/tag/v0.1.0
