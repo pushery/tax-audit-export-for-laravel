@@ -18,6 +18,8 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  * each field of the header line with its type, the first as the key of a table that has one, and the
  * links between the tables. It declares the document type definition {@see Dtd::FILE}, which lies
  * beside it.
+ *
+ * @internal
  */
 final class Index
 {

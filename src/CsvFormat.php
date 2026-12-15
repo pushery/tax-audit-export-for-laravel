@@ -16,6 +16,8 @@ namespace Pushery\TaxAuditExport;
  * default, and the one the references of the DSFinV-K state for every table. With it, a carriage return or
  * a line feed alone in a text ends no record, even for an import that does not read a text encapsulator
  * across the end of a line.
+ *
+ * @internal
  */
 final class CsvFormat
 {

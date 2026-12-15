@@ -15,7 +15,7 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  * followed by a line feed is refused, because an import that follows the `index.xml` reads that pair as
  * the end of a record wherever it stands, and a text changed to fit would no longer be the value of the
  * original: the application decides what such a text becomes. Apart from that
- * a text stands as given, its first character included, so the value in the file is the value of the
+ * a text is written unchanged, its first character included, so the value in the file is the value of the
  * original. A text may therefore begin with `=`, `+`, `-`, `@` or a tab, which a spreadsheet takes for the
  * start of a formula: the files are read through an import that follows the `index.xml` and takes such a
  * column as text, never opened directly in a spreadsheet.
@@ -25,6 +25,8 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  * standard takes an accuracy of 0 there and leaves open what an import makes of more decimals. A text is
  * no longer than the greatest length of its column, counted in characters, because an import may size the
  * column by that length instead of reading the file.
+ *
+ * @internal
  */
 final class Csv
 {

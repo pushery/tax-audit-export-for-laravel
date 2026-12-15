@@ -4,6 +4,23 @@ All notable changes to `pushery/tax-audit-export-for-laravel` are documented her
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.4.0] - 2026-12-15
+
+### 🔧 Changed
+
+- **The classes that write the CSV files, the `index.xml` and the document type definition are marked internal.** No page names them and no public signature hands one out, so they are free to change; `Export`, `Table`, `Column` and `ColumnType` stay the public surface.
+
+### 🗑️ Removed
+
+- **The package ships no translation catalog and no `tax-audit-export-lang` tag**, and `LanguageFallbackLoader` no longer wraps the application's translation loader. The package writes no text to translate: its exception messages are English, and the seven catalogs were empty. A copy published under `lang/vendor/tax-audit-export` is read by nothing and can be deleted.
+
+### 📚 Documentation
+
+- **The configuration page names the last fallback of the supplier name**, `Laravel` where `APP_NAME` is empty as well, and `tax-audit-export.reader.encodings`, which reads no environment variable. The reader page names the same setting, the arguments of `Reader::open()` and `$reader->supplier`.
+- **The start page names the `json` extension the package requires**, says once what it needs, and says what an `InvalidDefinition` names: the export as a whole, a table or a field. It names what `writeTo()` returns and how an export names its data medium.
+- **The page on columns and types says which files an export that stops leaves behind**: none it created, a document type definition it wrote over, and a table's file that was there already refuses the export.
+- **The testing page names `IndexValidator::isValid()`.**
+
 ## [0.3.1] - 2026-12-05
 
 ### 📚 Documentation
@@ -45,7 +62,8 @@ A release carries only the sections that have an entry, in this order: `### ⚠�
 - **A validator for test suites.** `Testing\IndexValidator` checks an `index.xml` against the definition and returns a message for every place it departs from it.
 - **Settings for the data supplier and the reader.** `ExportSettings` reads the supplier and the limits of the reader from `config/tax-audit-export.php` and starts an export or a reader with them. It reads them once in each request or queued job, so under Octane and in a long-running queue worker a supplier set for one request or job is the one its export names. A supplier name left empty, such as `TAX_AUDIT_EXPORT_SUPPLIER_NAME=` with nothing after it, names the application, the value of `app.name`.
 
-[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.1.0...v0.2.0

@@ -27,15 +27,16 @@ This README is the quick start; the guides and the configuration reference live 
 
 ## Requirements
 
-- PHP 8.4+ (tested on 8.4.27, 8.5.x and 8.6.x) with the `dom`, `libxml` and `mbstring` extensions, which a standard PHP build carries
+- PHP 8.4+ (tested on 8.4.27, 8.5.x and 8.6.x) with the `dom`, `json`, `libxml` and `mbstring` extensions, which a standard PHP build carries
 - Laravel 13+
 
 The package keeps no table and needs no database: it writes files from the rows your
 application hands it. Its suite still runs on PostgreSQL 18.7 and MySQL 8.4.13 beside SQLite.
 
 Tested on the floor of the declared PHP range, because a `>=` promise is only proven
-by running on the boundary, and on the minor version above it, so the range above the
-floor is exercised here rather than first by a consumer.
+by running on the boundary, and on the minor versions above it, so the range above the
+floor is exercised here rather than first by a consumer. The patch named for the floor is
+the one the tests run on, and a newer patch of that minor is covered by the same promise.
 
 ## Installation
 
@@ -53,20 +54,15 @@ Publish the configuration file:
 php artisan vendor:publish --tag=tax-audit-export-config
 ```
 
-This writes `config/tax-audit-export.php`, where every option is documented inline. An export
-started from `Pushery\TaxAuditExport\ExportSettings` names the data supplier that
+This writes `config/tax-audit-export.php`, where every option is documented inline.
+`--tag=tax-audit-export` publishes every group of the package at once, and the configuration file
+is its only group.
+
+An export started from `Pushery\TaxAuditExport\ExportSettings` names the data supplier that
 `TAX_AUDIT_EXPORT_SUPPLIER_NAME`, `TAX_AUDIT_EXPORT_SUPPLIER_LOCATION` and
 `TAX_AUDIT_EXPORT_SUPPLIER_COMMENT` set. An export built with a `DataSupplier` of its own names that
-one and reads none of them. The package ships no migrations, routes or views.
-
-To change the package's translations, publish them and edit the copies:
-
-```bash
-php artisan vendor:publish --tag=tax-audit-export-lang
-```
-
-The translations land in `lang/vendor/tax-audit-export`, where Laravel reads them before the
-package's own. `--tag=tax-audit-export` publishes the configuration and the translations at once.
+one and reads none of them. The package ships no migrations, routes, views or catalogs: its
+exception messages are English.
 
 ## Usage
 

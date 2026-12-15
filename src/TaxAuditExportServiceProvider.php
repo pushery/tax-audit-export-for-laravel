@@ -7,10 +7,8 @@ namespace Pushery\TaxAuditExport;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
-use Illuminate\Contracts\Translation\Loader;
 use Illuminate\Support\ServiceProvider;
 use Override;
-use Pushery\TaxAuditExport\Support\LanguageFallbackLoader;
 
 final class TaxAuditExportServiceProvider extends ServiceProvider
 {
@@ -31,10 +29,6 @@ final class TaxAuditExportServiceProvider extends ServiceProvider
     {
         $this->mergeConfigRecursivelyFrom(__DIR__.'/../config/tax-audit-export.php', 'tax-audit-export');
 
-        // A regional locale reads this package's catalog of its language, `pt-BR` from `pt`, in this package's
-        // namespace only. Registered here so it wraps the loader before the translator is built from it.
-        $this->app->extend('translation.loader', static fn (Loader $loader): Loader => new LanguageFallbackLoader($loader, 'tax-audit-export'));
-
         // Read the first time a request or a queued job asks for it, and kept until that request or job ends.
         // Octane and the queue worker forget scoped instances before the next one, so a supplier configured
         // per request or job reaches the export it starts.
@@ -43,8 +37,6 @@ final class TaxAuditExportServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->loadTranslationsFrom(__DIR__.'/../lang', 'tax-audit-export');
-
         if ($this->app->runningInConsole()) {
             $this->registerPublishing();
         }
@@ -68,7 +60,7 @@ final class TaxAuditExportServiceProvider extends ServiceProvider
      * index: a host narrowing a shipped `['web', 'api']` to `['admin']` gets back
      * `['web', 'api', 'admin']` from the first and `['admin', 'api']` from the second. Both hand
      * back an entry the host removed, which on an allowlist is a security regression. Here the
-     * published list stands as written.
+     * published list replaces the shipped one whole.
      *
      * `array_is_list([])` is true, which is the behavior wanted here: an empty array is a host
      * saying "none", and descending into it could only re-introduce what it emptied.
@@ -137,7 +129,7 @@ final class TaxAuditExportServiceProvider extends ServiceProvider
     {
         // Resolve publish targets through the Application contract's path methods
         // (available via illuminate/contracts), not the config_path()/database_path()/
-        // resource_path()/lang_path() global helpers. Those are Foundation helpers,
+        // resource_path() global helpers. Those are Foundation helpers,
         // shipped only with laravel/framework — which this lean package does not
         // require — so the helper form would freeze a wrong dependency contract and
         // fatal in a non-Foundation host. The method form is behavior-identical.
@@ -147,7 +139,7 @@ final class TaxAuditExportServiceProvider extends ServiceProvider
         // resource at once — the tag convention Laravel's official package skeleton
         // establishes.
         //
-        // The umbrella covers what a host adapts by editing a file: config and lang. It has
+        // The umbrella covers what a host adapts by editing a file: the config. It has
         // two exceptions, and a package can grow into either without a warning, because
         // publishing more is not an error anywhere:
         //
@@ -162,9 +154,5 @@ final class TaxAuditExportServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../config/tax-audit-export.php' => $this->app->configPath('tax-audit-export.php'),
         ], ['tax-audit-export', 'tax-audit-export-config']);
-
-        $this->publishes([
-            __DIR__.'/../lang' => $this->app->langPath('vendor/tax-audit-export'),
-        ], ['tax-audit-export', 'tax-audit-export-lang']);
     }
 }
