@@ -5,7 +5,7 @@ description: >
   application.
 license: MIT
 metadata:
-  author: pushery
+  author: "PUSHERY"
 ---
 
 # Tax Audit Export for Laravel
@@ -36,7 +36,6 @@ Publish everything at once, or one group at a time:
 ```bash
 php artisan vendor:publish --tag="tax-audit-export"
 php artisan vendor:publish --tag="tax-audit-export-config"
-php artisan vendor:publish --tag="tax-audit-export-lang"
 ```
 
 Every option in `config/tax-audit-export.php` is documented inline. An export started from
