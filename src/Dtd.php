@@ -11,8 +11,6 @@ namespace Pushery\TaxAuditExport;
  * It is held here in base64, because its CRLF line ends are part of it and a text file would change
  * them on the way. The checksum below holds the decoded bytes. Every `index.xml` declares it under
  * its file name, and the export writes it beside them.
- *
- * @internal
  */
 final class Dtd
 {

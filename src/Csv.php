@@ -25,8 +25,6 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  * standard takes an accuracy of 0 there and leaves open what an import makes of more decimals. A text is
  * no longer than the greatest length of its column, counted in characters, because an import may size the
  * column by that length instead of reading the file.
- *
- * @internal
  */
 final class Csv
 {

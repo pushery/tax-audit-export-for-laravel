@@ -4,6 +4,12 @@ All notable changes to `pushery/tax-audit-export-for-laravel` are documented her
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.5.0] - 2026-12-18
+
+### ✨ Added
+
+- **`Csv`, `Index` and `Dtd` are public again.** 0.4.0 marked them internal, and an application that writes the files of an export in a shape `Export` does not take calls them: records appended to several open files in one pass over its data, or the `index.xml` and the document type definition handed on as strings. They are now kept as API like `Export`, which writes its files with the same three classes, and the page on the format of the files shows them.
+
 ## [0.4.0] - 2026-12-15
 
 ### 🔧 Changed
@@ -62,7 +68,8 @@ A release carries only the sections that have an entry, in this order: `### ⚠�
 - **A validator for test suites.** `Testing\IndexValidator` checks an `index.xml` against the definition and returns a message for every place it departs from it.
 - **Settings for the data supplier and the reader.** `ExportSettings` reads the supplier and the limits of the reader from `config/tax-audit-export.php` and starts an export or a reader with them. It reads them once in each request or queued job, so under Octane and in a long-running queue worker a supplier set for one request or job is the one its export names. A supplier name left empty, such as `TAX_AUDIT_EXPORT_SUPPLIER_NAME=` with nothing after it, names the application, the value of `app.name`.
 
-[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.2.0...v0.3.0
