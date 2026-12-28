@@ -4,6 +4,12 @@ All notable changes to `pushery/tax-audit-export-for-laravel` are documented her
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.5.1] - 2026-12-28
+
+### 🔒 Security
+
+- **The reader follows no symbolic link out of the directory of an export.** An `index.xml` and the file of a table are read only as regular files, and a link is refused with an `UnreadableExport`. An application that links its own files into the directory of an export copies them there instead, or links the directory.
+
 ## [0.5.0] - 2026-12-18
 
 ### ✨ Added
@@ -68,7 +74,8 @@ A release carries only the sections that have an entry, in this order: `### ⚠�
 - **A validator for test suites.** `Testing\IndexValidator` checks an `index.xml` against the definition and returns a message for every place it departs from it.
 - **Settings for the data supplier and the reader.** `ExportSettings` reads the supplier and the limits of the reader from `config/tax-audit-export.php` and starts an export or a reader with them. It reads them once in each request or queued job, so under Octane and in a long-running queue worker a supplier set for one request or job is the one its export names. A supplier name left empty, such as `TAX_AUDIT_EXPORT_SUPPLIER_NAME=` with nothing after it, names the application, the value of `app.name`.
 
-[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.0...v0.3.1

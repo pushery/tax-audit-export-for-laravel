@@ -24,6 +24,9 @@ use Pushery\TaxAuditExport\Exceptions\UnreadableExport;
  * delimiter is refused. A value comes back as the text the file holds, so the decimal and
  * the grouping symbol are not read, and neither is `SkipNumBytes`. A table of fixed length names none of
  * the columns the reader takes and is refused.
+ *
+ * The reader follows no symbolic link, since an export from someone else could point at a file outside its
+ * directory. The directory itself may be a link.
  */
 final readonly class Reader
 {
@@ -61,6 +64,7 @@ final readonly class Reader
         // One byte past the limit is read to tell a larger file from one that ends at it, so the limit
         // stays below the largest integer.
         $maxIndexBytes = min(max(1, $maxIndexBytes), PHP_INT_MAX - 1);
+        self::refuseLink($path);
         $xml = is_file($path) ? @file_get_contents($path, false, null, 0, $maxIndexBytes + 1) : false;
 
         if ($xml === false) {
@@ -149,6 +153,7 @@ final readonly class Reader
     {
         $entry = $this->tables[$table] ?? throw UnreadableExport::because($this->directory.'/'.Index::FILE, sprintf('it describes no table "%s"', $table));
         $path = $this->directory.'/'.$entry['table']->file;
+        self::refuseLink($path);
         $handle = is_file($path) ? @fopen($path, 'rb') : false;
 
         if ($handle === false) {
@@ -189,6 +194,14 @@ final readonly class Reader
             }
         } finally {
             fclose($handle);
+        }
+    }
+
+    /** Refuses a file of the export that is a symbolic link, whether or not its target is there. */
+    private static function refuseLink(string $path): void
+    {
+        if (is_link($path)) {
+            throw UnreadableExport::because($path, 'it is a symbolic link, and the reader reads the files of the export alone');
         }
     }
 
