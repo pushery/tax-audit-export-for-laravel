@@ -4,6 +4,25 @@ All notable changes to `pushery/tax-audit-export-for-laravel` are documented her
 
 A release carries only the sections that have an entry, in this order: `### ⚠️ Breaking`, `### ✨ Added`, `### 🔧 Changed`, `### ⚡ Performance`, `### 🐛 Fixed`, `### 🔒 Security`, `### 🧹 Deprecated`, `### 🗑️ Removed` and `### 📚 Documentation`.
 
+## [0.6.0] - 2026-12-29
+
+### ⚠️ Breaking
+
+- **An export needs a directory that does not exist yet or is empty.** Until now it wrote its files between the files a directory already held. An application that hands over files of its own beside an export puts them into the directory after `writeTo()`. The directory above has to be writable and the directory cannot be the mount point of a volume, since the export is built beside the directory and moved onto it. A directory that is there has to be readable and cannot be the working directory of the process, and the file system has to give locks on files.
+- **A reference between a number and a text is refused.** A table that references another carries its key column under the same name, and the description standard asks for one data type on both sides. `Index::describe()` and `writeTo()` refuse a column that is a number in one of the two tables and a text in the other with an `InvalidDefinition` that names both tables and the column, where they wrote such a description before. An application declares the column alike in both tables, with `Column::text()` or with `Column::numeric()`; its length or accuracy may differ.
+
+### 🔧 Changed
+
+- **Only the user who runs an export may read its files.** `writeTo()` creates a file with the mode `0600` and a directory with `0700`, where until now a new directory got `0755` and a file the mode the umask left it. An empty directory that was there hands its permissions on to the export, not its owner, group or access control list. An application that serves an export as another user, the user of a web server for instance, sets the permissions it needs after `writeTo()`.
+
+### 🐛 Fixed
+
+- **The export writes no value that an import cannot read.** A float that is no finite number was written as `nan` or `inf`, a text that is no valid UTF-8 went into a file the reader of the package refuses, and a name or a description with a character XML leaves out, such as a null byte, a control character or U+FFFE, gave an `index.xml` that held another text or was no XML. Each is now refused with an `InvalidDefinition` that names the column, the table or the part of the description and never the value of a row. An application that passed such a value converts or removes it first.
+- **A killed export no longer stops the next one.** An export whose process was killed left its CSV files in the directory, and every later export into it failed because those files were there. It is built beside the directory now and moved there once it is complete, so whoever reads the directory sees a whole export or none, and the next export into the same directory by the same user clears what a killed one left behind.
+- **No message about a number names the value.** The refusal of a number written with a comma, or with more decimals than its column takes, quoted the value, and a value of a row may be personal data, which a log would then keep. It now names the column and what is wrong with the value.
+- **The reader returns the empty value of a table with one column.** It passed over every empty record, and in a table with one column that record is a row without a value, so an export lost each such row when it was read back, one the package wrote itself included.
+- **The reader refuses what it cannot read the way the description says, where it returned other data before.** An `UnreadableExport` now names the file and the reason for `SkipNumBytes`, `ImpliedAccuracy`, a key of more than one column or a `VariablePrimaryKey` behind a `VariableColumn`, a `From`, `To`, `Length` or `MaxLength` that is no whole number from 1, an `Accuracy` that is no whole number from 0, a `ColumnDelimiter` that is the `TextEncapsulator`, an empty `TextEncapsulator`, an entity other than the five XML defines, a record of a table in UTF-8 that is no UTF-8, and a quoted text that is not closed or goes on behind its closing quote. An application that read such files before now gets an `UnreadableExport` for them. A range with `To` or `Length` is read to its end and no further, a byte order mark at the start of a file in UTF-8 is no part of its first value, a space before a quote stays in the value, and a description without a `DataSupplier` is read.
+
 ## [0.5.1] - 2026-12-28
 
 ### 🔒 Security
@@ -74,7 +93,8 @@ A release carries only the sections that have an entry, in this order: `### ⚠�
 - **A validator for test suites.** `Testing\IndexValidator` checks an `index.xml` against the definition and returns a message for every place it departs from it.
 - **Settings for the data supplier and the reader.** `ExportSettings` reads the supplier and the limits of the reader from `config/tax-audit-export.php` and starts an export or a reader with them. It reads them once in each request or queued job, so under Octane and in a long-running queue worker a supplier set for one request or job is the one its export names. A supplier name left empty, such as `TAX_AUDIT_EXPORT_SUPPLIER_NAME=` with nothing after it, names the application, the value of `app.name`.
 
-[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/pushery/tax-audit-export-for-laravel/compare/v0.3.1...v0.4.0

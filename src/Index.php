@@ -18,6 +18,9 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  * each field of the header line with its type, the first as the key of a table that has one, and the
  * links between the tables. It declares the document type definition {@see Dtd::FILE}, which lies
  * beside it.
+ *
+ * A text that goes into the description is refused where it is no valid UTF-8 or holds a character that
+ * XML 1.0 leaves out, so the description is an XML document that holds every text as it was given.
  */
 final class Index
 {
@@ -37,6 +40,23 @@ final class Index
      */
     public static function describe(DataSupplier $supplier, array $tables, string $media = 'Datenüberlassung'): string
     {
+        // Before the guard, whose messages name the tables.
+        self::refuseUnwritableText('Data supplier', 'the name', $supplier->name);
+        self::refuseUnwritableText('Data supplier', 'the location', $supplier->location);
+        self::refuseUnwritableText('Data supplier', 'the comment', $supplier->comment);
+        self::refuseUnwritableText('Index', 'the media', $media);
+
+        foreach ($tables as $number => $table) {
+            // A name that is refused stays out of the message, which names its position instead.
+            self::refuseUnwritableText(sprintf('Table %d', $number + 1), 'the name', $table->name);
+            self::refuseUnwritableText(sprintf('Table "%s"', $table->name), 'the description', $table->description);
+
+            foreach ($table->columns as $position => $column) {
+                self::refuseUnwritableText(sprintf('Table "%s"', $table->name), sprintf('the name of its column %d', $position + 1), $column->name);
+                self::refuseUnwritableText(sprintf('Column "%s"', $column->name), 'the description', $column->description);
+            }
+        }
+
         $keys = self::guard($tables);
 
         $implementation = new DOMImplementation;
@@ -76,10 +96,30 @@ final class Index
     }
 
     /**
+     * Refuses a text the description cannot hold: one that is no valid UTF-8, or that holds a character
+     * outside those of XML 1.0, which the DOM would replace, cut off or write into a broken document.
+     */
+    private static function refuseUnwritableText(string $subject, string $what, string $text): void
+    {
+        // The characters of XML 1.0. With the u flag the match is false for a text that is no UTF-8.
+        $match = preg_match('/^[\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]*\z/u', $text);
+
+        if ($match === 1) {
+            return;
+        }
+
+        throw InvalidDefinition::because($subject, $match === false
+            ? sprintf('%s is no valid UTF-8', $what)
+            : sprintf('%s holds a character that XML leaves out, such as a control character', $what));
+    }
+
+    /**
      * Refuses tables the export cannot write side by side or the description cannot link: two with one
      * name or one file, one written to the `index.xml` or to the document type definition, which the
      * export writes beside the tables, and a reference to a table that is not exported, that has no key,
-     * or whose key column the referencing table does not carry.
+     * or whose key column the referencing table does not carry. A reference whose column is a number in
+     * one of the two tables and a text in the other is refused as well, since the description standard
+     * asks for one data type on both sides.
      *
      * A file name is compared without the case of its letters, because a file system may not tell
      * `a.csv` from `A.csv`, as macOS and Windows do not by default.
@@ -133,6 +173,10 @@ final class Index
 
                 if (! $table->hasColumn($key->name)) {
                     throw InvalidDefinition::because(sprintf('Table "%s"', $table->name), sprintf('it references "%s" but carries no column "%s", the key of that table', $reference, $key->name));
+                }
+
+                if ($table->column($key->name)->isNumeric() !== $key->isNumeric()) {
+                    throw InvalidDefinition::because(sprintf('Table "%s"', $table->name), sprintf('it references "%s" by the column "%s", which is a number in one of the two and a text in the other', $reference, $key->name));
                 }
 
                 $keys[$reference] = $key;

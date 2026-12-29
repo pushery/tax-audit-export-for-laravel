@@ -25,6 +25,9 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  * standard takes an accuracy of 0 there and leaves open what an import makes of more decimals. A text is
  * no longer than the greatest length of its column, counted in characters, because an import may size the
  * column by that length instead of reading the file.
+ *
+ * A float that is no finite number, such as `NAN` or `INF`, is refused in a column of either type, and so
+ * is a text that is no valid UTF-8, the encoding the `index.xml` names for the file.
  */
 final class Csv
 {
@@ -51,6 +54,12 @@ final class Csv
 
         foreach ($table->columns as $column) {
             $value = $row[$column->name] ?? null;
+
+            // Checked for both types, before the float becomes a text or is held to the accuracy of its column.
+            if (is_float($value) && ! is_finite($value)) {
+                throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), 'a float is no finite number');
+            }
+
             $fields[] = $column->isNumeric() ? self::number($column, $value) : self::text($column, $value);
         }
 
@@ -91,9 +100,10 @@ final class Csv
             return number_format($value, $column->accuracy, CsvFormat::DECIMAL_SYMBOL, '');
         }
 
+        // The value itself stays out of both messages, for the reason text() gives.
         // \z rather than $, which also matches before a final line feed, and a number holds its digits alone.
         if (preg_match('/^-?\d+(\.\d+)?\z/', $value) !== 1) {
-            throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), sprintf('"%s" is no number written with a point and without grouping', $value));
+            throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), 'a text is no number written with a point and without grouping');
         }
 
         $point = strpos($value, CsvFormat::DECIMAL_SYMBOL);
@@ -101,7 +111,7 @@ final class Csv
         $accuracy = $column->accuracy ?? 0;
 
         if ($decimals > $accuracy) {
-            throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), sprintf('"%s" has more decimals than the accuracy of %d', $value, $accuracy));
+            throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), sprintf('a number has %d %s, more than the accuracy of %d', $decimals, $decimals === 1 ? 'decimal' : 'decimals', $accuracy));
         }
 
         return $value;
@@ -111,8 +121,12 @@ final class Csv
     {
         $text = (string) $value;
 
-        // The value itself stays out of both messages: a text may carry personal data, and the message
+        // The value itself stays out of every message: a text may carry personal data, and the message
         // may end up in a log.
+        if (! mb_check_encoding($text, 'UTF-8')) {
+            throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), 'the text is no valid UTF-8');
+        }
+
         if (str_contains($text, CsvFormat::LINE_END)) {
             throw InvalidDefinition::because(sprintf('Column "%s"', $column->name), 'the text holds a carriage return and a line feed, which an import reads as the end of a record');
         }

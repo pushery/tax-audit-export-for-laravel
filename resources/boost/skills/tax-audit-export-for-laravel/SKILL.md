@@ -95,6 +95,12 @@ app(ExportSettings::class)
 - Writing a text longer than the greatest length of its column. The package counts the
   characters and refuses a longer text, because an import may size the column by that length.
   Give a column no length where its values may run longer.
+- Passing a text that is no valid UTF-8, or a float such as `NAN` or `INF`. The package refuses
+  both, and it refuses a control character in a name or a description of a table or a column.
+  Convert a text from an older database before it goes into a row.
+- Declaring a column that links two tables as a number in one of them and as a text in the
+  other. The package refuses the reference, because the description standard asks for one data
+  type on both sides. The accuracy or the greatest length may differ.
 - Opening the CSV files of an export directly in a spreadsheet. A text is written as given for
   the tax authority, so one that begins with `=`, `+`, `-`, `@` or a tab is a formula to a
   spreadsheet. Read the files through an import that follows the `index.xml` and takes such a
@@ -107,5 +113,6 @@ app(ExportSettings::class)
   take, so start it from a queued job or an Artisan command.
 - Changing the shipped `gdpdu-01-09-2004.dtd`, or writing a definition of one's own beside the
   `index.xml`. The tax authority reads the published file, and the package writes it unchanged.
-- Writing an export into a directory that already holds one. Give every export a directory of
-  its own; the package refuses a directory with an `index.xml`.
+- Writing an export into a directory that holds files. Give every export a directory of its
+  own, one that does not exist yet or is empty, and add files of your own after `writeTo()`.
+  The package refuses a directory that holds anything.
