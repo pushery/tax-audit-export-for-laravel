@@ -7,9 +7,11 @@ namespace Pushery\TaxAuditExport\Exceptions;
 use RuntimeException;
 
 /**
- * An export that cannot be written into its directory: the directory holds an export already, or the
- * directory or a file of the export cannot be created or written. Named with the path and what stood
- * in the way.
+ * An export that cannot be written into its directory: the directory holds an export or other files
+ * already, it cannot be listed, it is the working directory of the process, the path is no directory, the
+ * file system gives no lock on a file, another export is being written into it, or a file or a directory
+ * of the export cannot be created, written, moved or removed. Named with the path and what stood in the
+ * way.
  */
 final class UnwritableExport extends RuntimeException
 {

@@ -6,6 +6,8 @@ namespace Pushery\TaxAuditExport;
 
 use DOMDocument;
 use DOMElement;
+use DOMEntityReference;
+use DOMNode;
 use DOMXPath;
 use Generator;
 use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
@@ -14,16 +16,17 @@ use Pushery\TaxAuditExport\Exceptions\UnreadableExport;
 /**
  * Reads an export the way an import does: through its `index.xml` alone. The tables, their columns and
  * types come from the description, never from the classes that wrote it, and so do the column delimiter,
- * the text encapsulator, the record delimiter, the first record and the encoding of each file. So a test
- * that reads an export back proves what the description says of them.
+ * the text encapsulator, the record delimiter, the range of records and the encoding of each file. So a
+ * test that reads an export back proves what the description says of them. What the description says and
+ * the reader cannot read that way, it refuses.
  *
  * Records are split at the record delimiter the description states, a carriage return and a line feed or a
  * line feed alone, and nowhere else: a carriage return or a line feed alone inside a record stays in it, as
  * it does for an import that splits a file at its record delimiter before it reads a text encapsulator.
  * Under a line feed, a carriage return before it is dropped. A description that states another record
- * delimiter is refused. A value comes back as the text the file holds, so the decimal and
- * the grouping symbol are not read, and neither is `SkipNumBytes`. A table of fixed length names none of
- * the columns the reader takes and is refused.
+ * delimiter is refused. A value comes back as the text the file holds, a date included, so the decimal and
+ * the grouping symbol are not read. A table that skips bytes at the start of its file is refused, and so is
+ * a table of fixed length, which names none of the columns the reader takes.
  *
  * The reader follows no symbolic link, since an export from someone else could point at a file outside its
  * directory. The directory itself may be a link.
@@ -39,8 +42,11 @@ final readonly class Reader
     /** The record delimiters the reader splits at: a line feed alone, or a carriage return and a line feed. */
     private const array RECORD_DELIMITERS = ["\n", "\r\n"];
 
+    /** The three bytes a file in UTF-8 may begin with, which belong to no value. */
+    private const string BYTE_ORDER_MARK = "\xEF\xBB\xBF";
+
     /**
-     * @param  array<string, array{table: Table, delimiter: string, enclosure: string, recordDelimiter: string, from: int, encoding: string}>  $tables
+     * @param  array<string, array{table: Table, delimiter: non-empty-string, enclosure: non-empty-string, recordDelimiter: string, from: int, to: int|null, encoding: string}>  $tables
      * @param  positive-int  $maxRecordBytes
      */
     private function __construct(
@@ -86,16 +92,20 @@ final readonly class Reader
             throw UnreadableExport::because($path, 'it is no XML document');
         }
 
+        self::refuseEntities($document, $path);
+
         $xpath = new DOMXPath($document);
         // The name may be empty, as the document type definition allows, but the element has to be there.
         $supplierName = self::rawOptional($xpath, '/DataSet/DataSupplier/Name');
 
-        if ($supplierName === null) {
+        // A description may leave the data supplier out altogether. One it names carries the element Name,
+        // and a document other than a DataSet is no description.
+        if ($supplierName === null && (self::elements($xpath, '/DataSet') === [] || self::elements($xpath, '/DataSet/DataSupplier') !== [])) {
             throw UnreadableExport::because($path, 'the element /DataSet/DataSupplier/Name is missing');
         }
 
         $supplier = new DataSupplier(
-            trim($supplierName),
+            trim($supplierName ?? ''),
             self::optional($xpath, '/DataSet/DataSupplier/Location'),
             self::optional($xpath, '/DataSet/DataSupplier/Comment'),
         );
@@ -145,7 +155,8 @@ final readonly class Reader
 
     /**
      * The records of a table, each keyed by the names of its columns as the description lists them, in
-     * the order of the file. A value is the text the file holds; an empty field reads as an empty string.
+     * the order of the file. A value is the text the file holds; an empty field reads as an empty string,
+     * and so does an empty record of a table with one column.
      *
      * @return Generator<int, array<string, string>>
      */
@@ -164,12 +175,17 @@ final readonly class Reader
         $line = 0;
 
         try {
+            if ($entry['encoding'] === 'UTF8' && fread($handle, strlen(self::BYTE_ORDER_MARK)) !== self::BYTE_ORDER_MARK) {
+                rewind($handle);
+            }
+
             // A record is read up to the record delimiter of its table, which is not kept, and at most two
             // bytes past the limit, so a longer record is read far enough to be told from one at the limit.
             // Under a line feed alone, one of the two is for a carriage return before it, which is dropped.
             // Where fgets() with a length would hold the whole limit for every record, stream_get_line()
             // holds what it found, so a short record costs its own length under any limit.
-            while (($read = stream_get_line($handle, $this->maxRecordBytes + 2, $entry['recordDelimiter'])) !== false) {
+            // Nothing behind the last record of the range is read.
+            while (($entry['to'] === null || $line < $entry['to']) && ($read = stream_get_line($handle, $this->maxRecordBytes + 2, $entry['recordDelimiter'])) !== false) {
                 $line++;
                 $record = $entry['recordDelimiter'] === "\n" ? rtrim($read, "\r") : $read;
 
@@ -177,23 +193,86 @@ final readonly class Reader
                     throw UnreadableExport::because($path, sprintf('record %d is longer than %d bytes', $line, $this->maxRecordBytes));
                 }
 
-                if ($line < $entry['from'] || $record === '') {
+                // An empty record of a table with one column holds its value, which is empty. Under more
+                // columns it holds none of them and is passed over.
+                if ($line < $entry['from'] || ($record === '' && count($names) > 1)) {
                     continue;
                 }
 
-                $fields = str_getcsv($record, $entry['delimiter'], $entry['enclosure'], '');
+                if ($entry['encoding'] === 'UTF8' && ! mb_check_encoding($record, 'UTF-8')) {
+                    throw UnreadableExport::because($path, sprintf('record %d is not the UTF-8 the description says it is', $line));
+                }
+
+                $fields = $this->fields($record, $entry['delimiter'], $entry['enclosure'], $path, $line);
 
                 if (count($fields) !== count($names)) {
                     throw UnreadableExport::because($path, sprintf('record %d holds %d fields, the description names %d columns', $line, count($fields), count($names)));
                 }
 
                 yield array_combine($names, array_map(
-                    static fn (?string $field): string => $entry['encoding'] === 'ANSI' ? mb_convert_encoding((string) $field, 'UTF-8', 'Windows-1252') : (string) $field,
+                    static fn (string $field): string => $entry['encoding'] === 'ANSI' ? mb_convert_encoding($field, 'UTF-8', 'Windows-1252') : $field,
                     $fields,
                 ));
             }
         } finally {
             fclose($handle);
+        }
+    }
+
+    /**
+     * The fields of a record. A field that begins with the text encapsulator is a text up to the next single
+     * one, two of them standing for one, and only the column delimiter or the end of the record may follow
+     * it. Any other field is the record up to the next column delimiter, as it stands.
+     *
+     * @param  non-empty-string  $delimiter
+     * @param  non-empty-string  $enclosure
+     * @return non-empty-list<string>
+     */
+    private function fields(string $record, string $delimiter, string $enclosure, string $path, int $line): array
+    {
+        // Without an encapsulator the delimiters alone split a record.
+        if (! str_contains($record, $enclosure)) {
+            return explode($delimiter, $record);
+        }
+
+        $fields = [];
+        $length = strlen($record);
+        $at = 0;
+
+        while (true) {
+            if ($at < $length && $record[$at] === $enclosure) {
+                $field = '';
+
+                // $at stands on the encapsulator that opens the text, or on the second of two that stand for one.
+                do {
+                    $end = strpos($record, $enclosure, $at + 1);
+
+                    if ($end === false) {
+                        throw UnreadableExport::because($path, sprintf('record %d holds a text that is not closed', $line));
+                    }
+
+                    $field .= substr($record, $at + 1, $end - $at - 1);
+                    $at = $end + 1;
+                    $doubled = $at < $length && $record[$at] === $enclosure;
+                    $field .= $doubled ? $enclosure : '';
+                } while ($doubled);
+            } else {
+                $field = substr($record, $at, strcspn($record, $delimiter, $at));
+                $at += strlen($field);
+            }
+
+            $fields[] = $field;
+
+            if ($at === $length) {
+                return $fields;
+            }
+
+            // A field without an encapsulator ends at the delimiter, so only a quoted one can go on.
+            if ($record[$at] !== $delimiter) {
+                throw UnreadableExport::because($path, sprintf('record %d holds a text that goes on behind its closing quote', $line));
+            }
+
+            $at++;
         }
     }
 
@@ -206,26 +285,51 @@ final readonly class Reader
     }
 
     /**
-     * @return array{table: Table, delimiter: string, enclosure: string, recordDelimiter: string, from: int, encoding: string}
+     * @return array{table: Table, delimiter: non-empty-string, enclosure: non-empty-string, recordDelimiter: string, from: int, to: int|null, encoding: string}
      */
     private static function table(DOMXPath $xpath, DOMElement $element, string $path): array
     {
         $file = self::text($xpath, 'URL', $path, $element);
+
+        if (self::elements($xpath, 'SkipNumBytes', $element) !== []) {
+            throw UnreadableExport::because($path, sprintf('the table of "%s" skips bytes at its start, which the reader does not take', $file));
+        }
+
+        $keys = self::elements($xpath, 'VariableLength/VariablePrimaryKey', $element);
+        $described = self::elements($xpath, 'VariableLength/VariablePrimaryKey | VariableLength/VariableColumn', $element);
+
+        // The first column alone is the key of a table, so a second one, or one further back, would be read
+        // as a plain column.
+        if (count($keys) > 1) {
+            throw UnreadableExport::because($path, sprintf('the key of the table of "%s" is more than one column, which the reader does not take', $file));
+        }
+
+        if ($keys !== [] && $described[0]->nodeName !== 'VariablePrimaryKey') {
+            throw UnreadableExport::because($path, sprintf('the table of "%s" names a key column behind another column', $file));
+        }
+
         $columns = [];
 
-        foreach (self::elements($xpath, 'VariableLength/VariablePrimaryKey | VariableLength/VariableColumn', $element) as $column) {
+        foreach ($described as $column) {
             $name = self::text($xpath, 'Name', $path, $column);
             $description = self::optional($xpath, 'Description', $column);
 
             if (self::elements($xpath, 'Numeric', $column) !== []) {
-                $accuracy = self::optional($xpath, 'Numeric/Accuracy', $column);
-                $columns[] = Column::numeric($name, $description === '' ? $name : $description, $accuracy === '' ? null : (int) $accuracy);
+                if (self::elements($xpath, 'Numeric/ImpliedAccuracy', $column) !== []) {
+                    throw UnreadableExport::because($path, sprintf('a column of the table of "%s" writes its decimals without a decimal symbol, which the reader does not take', $file));
+                }
+
+                $accuracy = self::rawOptional($xpath, 'Numeric/Accuracy', $column);
+                $accuracy = $accuracy === null ? null : self::whole($accuracy, 0, $path, sprintf('an accuracy of the table of "%s" is no whole number from 0', $file));
+                $columns[] = Column::numeric($name, $description === '' ? $name : $description, $accuracy);
 
                 continue;
             }
 
-            $maxLength = self::optional($xpath, 'MaxLength', $column);
-            $columns[] = Column::text($name, $description === '' ? $name : $description, $maxLength === '' ? null : (int) $maxLength);
+            // A greatest length of 0 goes on to the column, which refuses it and names itself.
+            $maxLength = self::rawOptional($xpath, 'MaxLength', $column);
+            $maxLength = $maxLength === null ? null : self::whole($maxLength, 0, $path, sprintf('a greatest length of the table of "%s" is no whole number from 1', $file));
+            $columns[] = Column::text($name, $description === '' ? $name : $description, $maxLength);
         }
 
         if ($columns === []) {
@@ -239,18 +343,27 @@ final readonly class Reader
 
         $name = self::optional($xpath, 'Name', $element);
         $description = self::optional($xpath, 'Description', $element);
-        $from = self::optional($xpath, 'Range/From', $element);
-        $delimiter = self::rawOptional($xpath, 'VariableLength/ColumnDelimiter', $element) ?? ';';
-        $enclosure = self::optional($xpath, 'VariableLength/TextEncapsulator', $element);
-        $enclosure = $enclosure === '' ? '"' : $enclosure;
 
-        // str_getcsv() takes a delimiter and an enclosure of one byte each. An empty symbol, two characters,
-        // a character UTF-8 writes in two bytes, or the white space of an indented element around a symbol
-        // is therefore refused here, before a record is read.
-        foreach (['column delimiter' => $delimiter, 'text encapsulator' => $enclosure] as $symbol => $value) {
-            if (strlen($value) !== 1) {
-                throw UnreadableExport::because($path, sprintf('the %s of the table of "%s" is %d bytes long, not one', $symbol, $file, strlen($value)));
-            }
+        $outOfRange = sprintf('the range of the table of "%s" is no whole number from 1', $file);
+        $from = self::rawOptional($xpath, 'Range/From', $element);
+        $from = $from === null ? 1 : self::whole($from, 1, $path, $outOfRange);
+        $to = self::rawOptional($xpath, 'Range/To', $element);
+        $to = $to === null ? null : self::whole($to, 1, $path, $outOfRange);
+        $length = self::rawOptional($xpath, 'Range/Length', $element);
+        $length = $length === null ? null : self::whole($length, 1, $path, $outOfRange);
+        // The range ends at To, or after as many records as Length says, the record at From the first.
+        $to ??= $length === null ? null : $from + min($length - 1, PHP_INT_MAX - $from);
+
+        $delimiter = self::rawOptional($xpath, 'VariableLength/ColumnDelimiter', $element) ?? ';';
+        // A table that names no text encapsulator has the quotation mark of the standard.
+        $enclosure = self::rawOptional($xpath, 'VariableLength/TextEncapsulator', $element);
+        $enclosure = $enclosure === null ? '"' : trim($enclosure);
+
+        $delimiter = self::symbol($delimiter, 'column delimiter', $file, $path);
+        $enclosure = self::symbol($enclosure, 'text encapsulator', $file, $path);
+
+        if ($delimiter === $enclosure) {
+            throw UnreadableExport::because($path, sprintf('the column delimiter of the table of "%s" is its text encapsulator', $file));
         }
 
         // rows() splits records at this delimiter and nowhere else. A description that names no record
@@ -262,16 +375,69 @@ final readonly class Reader
         }
 
         // A table without a VariablePrimaryKey names every column as a VariableColumn and has no key.
-        $keyed = self::elements($xpath, 'VariableLength/VariablePrimaryKey', $element) !== [];
+        $keyed = $keys !== [];
 
         return [
             'table' => new Table($file, $name === '' ? $file : $name, $description === '' ? $file : $description, $columns, $references, $keyed),
             'delimiter' => $delimiter,
             'enclosure' => $enclosure,
             'recordDelimiter' => $recordDelimiter,
-            'from' => $from === '' ? 1 : max(1, (int) $from),
+            'from' => $from,
+            'to' => $to,
             'encoding' => self::encoding($xpath, $element),
         ];
+    }
+
+    /**
+     * A symbol that splits the records of a table, refused unless it is one byte. An empty symbol, two
+     * characters, a character UTF-8 writes in two bytes, or the white space of an indented element around a
+     * delimiter is therefore refused before a record is read.
+     *
+     * @return non-empty-string
+     */
+    private static function symbol(string $value, string $symbol, string $file, string $path): string
+    {
+        if (strlen($value) !== 1) {
+            throw UnreadableExport::because($path, sprintf('the %s of the table of "%s" is %d bytes long, not one', $symbol, $file, strlen($value)));
+        }
+
+        return $value;
+    }
+
+    /**
+     * A number the description states, refused with the reason unless it is a whole number, written in
+     * digits, of at least the least one, that an integer holds. An element that holds nothing is no number.
+     */
+    private static function whole(string $text, int $least, string $path, string $reason): int
+    {
+        $digits = trim($text);
+        $number = (int) $digits;
+
+        // A number too large for an integer does not come back from one with the same digits. \z rather
+        // than $, which also matches before a final line feed.
+        if (preg_match('/^\d+\z/', $digits) !== 1 || ltrim($digits, '0') !== ltrim((string) $number, '0') || $number < $least) {
+            throw UnreadableExport::because($path, $reason);
+        }
+
+        return $number;
+    }
+
+    /**
+     * Refuses a description that names an entity of its own. libxml is not asked to replace entities, so each
+     * stays in the tree as a reference, while the five of XML and a character given by its number are text.
+     */
+    private static function refuseEntities(DOMNode $node, string $path): void
+    {
+        foreach ($node->childNodes as $child) {
+            if ($child instanceof DOMEntityReference) {
+                throw UnreadableExport::because($path, 'it names an entity, which a description never needs');
+            }
+
+            // libxml refuses a document nested more than a few hundred elements deep, which bounds this.
+            if ($child instanceof DOMElement) {
+                self::refuseEntities($child, $path);
+            }
+        }
     }
 
     /** The encoding a table declares, or ANSI, the one the standard assumes when it names none. */

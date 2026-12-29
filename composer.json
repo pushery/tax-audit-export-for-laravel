@@ -54,7 +54,7 @@
     "pestphp/pest-plugin-laravel": "^5.0",
     "pestphp/pest-plugin-phpstan": "^5.0",
     "pestphp/pest-plugin-type-coverage": "^5.1.2",
-    "phpstan/phpstan": "^2.3.5",
+    "phpstan/phpstan": "^2.3.5,!=2.4.1",
     "phpstan/phpstan-deprecation-rules": "^2.0.5",
     "pushery/sqlens-for-laravel": "^0.42.0",
     "rector/rector": "^2.7.0",
@@ -81,8 +81,10 @@
           "laravel/ai": "The Laravel AI stack is followed release by release.",
           "laravel/boost": "The Laravel AI stack is followed release by release.",
           "laravel/roster": "laravel/boost requires releases of it that are younger than the cooldown.",
-          "league/commonmark": "The security advisory of 2026-12-22 covers every release before the fix that appeared that day, which stays inside the cooldown until 2026-12-29.",
-          "nesbot/carbon": "The security advisories of 2026-12-26 cover every release before the fix that appeared that day, which stays inside the cooldown until 2027-01-02."
+          "egulias/email-validator": "The security advisories of 2026-12-28 cover every release before the fixes that appeared that day, which stay inside the cooldown until 2027-01-04.",
+          "league/commonmark": "The security advisory of 2026-12-28 covers every release before the fix that appeared that day, which stays inside the cooldown until 2027-01-04.",
+          "nesbot/carbon": "The security advisories of 2026-12-26 cover every release before the fix that appeared that day, which stays inside the cooldown until 2027-01-02.",
+          "nette/utils": "The security advisory of 2026-12-28 covers every release before the fix of 2026-12-26, which stays inside the cooldown until 2027-01-02."
         }
       }
     }

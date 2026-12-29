@@ -13,7 +13,8 @@ use Pushery\TaxAuditExport\Exceptions\InvalidDefinition;
  *
  * A table that names a record of another carries that table's key column under the same name, which is
  * how the description standard links two tables (`ForeignKey`). The export checks each reference
- * against the table it names before anything is written.
+ * against the table it names before anything is written. That column is a number in both tables or a
+ * text in both, while its accuracy or greatest length may differ.
  *
  * A table built with `keyed: false` has no key, and the `index.xml` names each of its columns as a plain
  * column (`VariableColumn`). That is how the DSFinV-K describes its tables, whose first column names the
